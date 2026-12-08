@@ -45,13 +45,26 @@ final class TeneoTransportFactory extends AbstractTransportFactory
         $host = $dsn->getHost();
         $port = $dsn->getPort();
 
+        // Two options exist only to test against a stub on your own machine: scheme=http (API) and require_tls=0 (SMTP).
+        // They are refused for every host except loopback, so credentials can never go to the real relay in clear.
+        $insecure = 'http' === $dsn->getOption('scheme', 'https') || \in_array((string) $dsn->getOption('require_tls', '1'), ['0', 'false'], true);
+        if ($insecure && !self::isLoopback($host)) {
+            throw new IncompleteDsnException('The options scheme=http and require_tls=0 are only allowed for 127.0.0.1 and localhost.');
+        }
+
         if (self::SCHEME_SMTP === $scheme) {
-            return new TeneoSmtpTransport($credentials, $host, $port, $this->dispatcher, $this->logger);
+            return new TeneoSmtpTransport($credentials, $host, $port, $this->dispatcher, $this->logger, !\in_array((string) $dsn->getOption('require_tls', '1'), ['0', 'false'], true));
         }
 
         return (new TeneoApiTransport($credentials, $this->client, $this->dispatcher, $this->logger))
             ->setHost($host)
-            ->setPort($port);
+            ->setPort($port)
+            ->setScheme('http' === $dsn->getOption('scheme', 'https') ? 'http' : 'https');
+    }
+
+    private static function isLoopback(string $host): bool
+    {
+        return \in_array(strtolower($host), ['127.0.0.1', 'localhost', '[::1]', '::1'], true);
     }
 
     /**

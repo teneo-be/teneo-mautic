@@ -76,6 +76,15 @@ final class ConsoleApiClientTest extends TestCase
         $c->listWebhooks('http://console.teneo.be', 'k');
     }
 
+    public function testLoopbackMayUseHttpForTesting(): void
+    {
+        $c = $this->client(new MockResponse('{"data":[]}'));
+        self::assertSame([], $c->listWebhooks('http://127.0.0.1:8090', 'k'));
+
+        $this->expectException(ConsoleApiException::class);
+        $this->client()->listWebhooks('http://127.0.0.1.evil.example', 'k');
+    }
+
     public function testRotateAndTestUseTheEndpointId(): void
     {
         $c = $this->client(new MockResponse('{"secret":"whsec_new"}'), new MockResponse('{"ok":true,"message":"fine"}'));

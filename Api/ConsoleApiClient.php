@@ -74,8 +74,9 @@ class ConsoleApiClient
      */
     private function call(string $method, string $baseUrl, string $apiKey, string $path, ?array $body = null, array $extraHeaders = []): array
     {
-        if (!str_starts_with($baseUrl, 'https://')) {
-            throw new ConsoleApiException('The console address must start with https://. The API key is never sent over plain http.');
+        $loopback = 1 === preg_match('#^http://(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(/|$)#i', $baseUrl);
+        if (!str_starts_with($baseUrl, 'https://') && !$loopback) {
+            throw new ConsoleApiException('The console address must start with https://. The API key is never sent over plain http (except to 127.0.0.1 for testing).');
         }
 
         $options = ['headers' => ['Authorization' => 'Bearer '.$apiKey, 'Accept' => 'application/json'] + $extraHeaders];

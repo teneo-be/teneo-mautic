@@ -7,7 +7,6 @@ namespace MauticPlugin\TeneoMailerBundle\Tests\Unit\Mailer;
 use MauticPlugin\TeneoMailerBundle\Mailer\TeneoCredentials;
 use MauticPlugin\TeneoMailerBundle\Mailer\Transport\TeneoApiTransport;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\HttpClient\Exception\TransportException as HttpTransportError;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Mailer\Envelope;
@@ -244,7 +243,7 @@ final class TeneoApiTransportTest extends TestCase
 
     public function testNetworkFailureIsRetriedThenThrows(): void
     {
-        $fail = static fn (): MockResponse => new MockResponse([new HttpTransportError('connection refused')]);
+        $fail = static fn (): MockResponse => new MockResponse('', ['error' => 'connection refused']);
         $t    = $this->transport([$fail(), $fail(), $fail()]);
 
         $this->expectException(HttpTransportException::class);
@@ -277,12 +276,15 @@ final class TeneoApiTransportTest extends TestCase
 
     public function testAMessageThatIsNotUtf8CannotBeSent(): void
     {
-        // a part sent as 8bit with bytes that are not UTF-8 would put raw bytes in the JSON string
-        $m = (new Email())->from('news@example.com')->to('anna@example.net');
-        $m->setBody(new \Symfony\Component\Mime\Part\TextPart("caf\xE9", 'utf-8', 'plain', '8bit'));
+        // a ready-made message with a Latin-1 byte in it: raw bytes cannot go into a JSON string
+        $m = new \Symfony\Component\Mime\RawMessage("From: news@example.com
+To: anna@example.net
+
+café
+");
         $t = $this->transport([]);
 
         $this->expectException(TransportException::class);
-        $t->send($m);
+        $t->send($m, new Envelope(new Address('news@example.com'), [new Address('anna@example.net')]));
     }
 }

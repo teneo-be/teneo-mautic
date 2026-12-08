@@ -39,6 +39,7 @@ class TeneoApiTransport extends AbstractHttpTransport
 
     private string $relayHost = self::DEFAULT_HOST;
     private ?int $relayPort = null;
+    private string $relayScheme = 'https';
 
     /** @var callable(int):void */
     private $sleeper;
@@ -60,6 +61,13 @@ class TeneoApiTransport extends AbstractHttpTransport
     public function setHost(?string $host): static
     {
         $this->relayHost = (null === $host || '' === $host || 'default' === $host) ? self::DEFAULT_HOST : $host;
+
+        return $this;
+    }
+
+    public function setScheme(string $scheme): static
+    {
+        $this->relayScheme = 'http' === $scheme ? 'http' : 'https';
 
         return $this;
     }
@@ -132,7 +140,7 @@ class TeneoApiTransport extends AbstractHttpTransport
             throw new TransportException('The message cannot be sent to Teneo: it is not valid UTF-8 JSON ('.$e->getMessage().').', 0, $e);
         }
 
-        $url       = sprintf('https://%s%s%s', $this->relayHost, null !== $this->relayPort ? ':'.$this->relayPort : '', self::PATH);
+        $url       = sprintf('%s://%s%s%s', $this->relayScheme, $this->relayHost, null !== $this->relayPort ? ':'.$this->relayPort : '', self::PATH);
         $attempt   = 0;
         $lastError = null;
 

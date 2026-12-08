@@ -84,6 +84,21 @@ final class TeneoTransportFactoryTest extends TestCase
         $this->factory()->create(Dsn::fromString('mailgun://a:b@default'));
     }
 
+    public function testTestOptionsOnlyWorkOnLoopback(): void
+    {
+        self::assertSame('teneo+api://127.0.0.1:8090', (string) $this->factory()->create(Dsn::fromString('teneo+api://orders:pw@127.0.0.1:8090?scheme=http')));
+        self::assertInstanceOf(TeneoSmtpTransport::class, $this->factory()->create(Dsn::fromString('teneo+smtp://orders:pw@localhost:2525?require_tls=0')));
+
+        foreach (['teneo+api://orders:pw@default?scheme=http', 'teneo+api://orders:pw@tlsrelay.teneo.be?scheme=http', 'teneo+smtp://orders:pw@default?require_tls=0', 'teneo+smtp://orders:pw@relay.example?require_tls=false'] as $dsn) {
+            try {
+                $this->factory()->create(Dsn::fromString($dsn));
+                self::fail('Accepted: '.$dsn);
+            } catch (IncompleteDsnException) {
+                self::addToAssertionCount(1);
+            }
+        }
+    }
+
     public function testCredentials(): void
     {
         $short = TeneoCredentials::fromDsnParts('orders', 'pw');

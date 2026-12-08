@@ -31,13 +31,14 @@ final class TeneoSmtpTransport extends EsmtpTransport
         ?int $port = null,
         ?EventDispatcherInterface $dispatcher = null,
         ?LoggerInterface $logger = null,
+        bool $requireTls = true,
     ) {
         $host = (null === $host || '' === $host || 'default' === $host) ? self::DEFAULT_HOST : $host;
 
         // third argument false: no implicit TLS, the connection starts in clear and is upgraded with STARTTLS
         parent::__construct($host, $port ?? self::DEFAULT_PORT, false, $dispatcher, $logger);
 
-        if (method_exists($this, 'setRequireTls')) {
+        if ($requireTls && method_exists($this, 'setRequireTls')) {
             $this->setRequireTls(true);
         }
 

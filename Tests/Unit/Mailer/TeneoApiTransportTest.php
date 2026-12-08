@@ -277,11 +277,7 @@ final class TeneoApiTransportTest extends TestCase
     public function testAMessageThatIsNotUtf8CannotBeSent(): void
     {
         // a ready-made message with a Latin-1 byte in it: raw bytes cannot go into a JSON string
-        $m = new \Symfony\Component\Mime\RawMessage("From: news@example.com
-To: anna@example.net
-
-café
-");
+        $m = new \Symfony\Component\Mime\RawMessage("From: news@example.com\r\nTo: anna@example.net\r\n\r\ncaf\xE9\r\n");
         $t = $this->transport([]);
 
         $this->expectException(TransportException::class);

@@ -10,12 +10,12 @@ use Mautic\IntegrationsBundle\Integration\Interfaces\ConfigFormAuthInterface;
 use Mautic\IntegrationsBundle\Integration\Interfaces\ConfigFormInterface;
 use Mautic\IntegrationsBundle\Integration\Interfaces\ConfigFormNotesInterface;
 use MauticPlugin\TeneoMailerBundle\Form\Type\ConfigAuthType;
-use MauticPlugin\TeneoMailerBundle\Integration\TeneoMailerIntegration;
+use MauticPlugin\TeneoMailerBundle\Integration\TeneoIntegration;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-class ConfigSupport extends TeneoMailerIntegration implements ConfigFormInterface, ConfigFormAuthInterface, ConfigFormNotesInterface
+class ConfigSupport extends TeneoIntegration implements ConfigFormInterface, ConfigFormAuthInterface, ConfigFormNotesInterface
 {
     use DefaultConfigFormTrait;
 

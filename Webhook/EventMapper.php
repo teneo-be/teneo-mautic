@@ -52,7 +52,8 @@ final class EventMapper
 
     private static function clean(string $text, int $max): string
     {
-        $text = trim((string) preg_replace('/\s+/', ' ', $text));
+        // Mautic strips <...> from a Do Not Contact comment, so keep the address but drop the brackets
+        $text = trim((string) preg_replace('/\s+/', ' ', str_replace(['<', '>'], '', $text)));
 
         return mb_strlen($text) > $max ? mb_substr($text, 0, $max - 1).'…' : $text;
     }

@@ -132,7 +132,7 @@ final class EventParserTest extends TestCase
     {
         [$bounce] = EventParser::parse(Fixtures::batch([Fixtures::hardBounce()]));
         $reason   = EventMapper::reasonFor($bounce);
-        self::assertSame('Teneo bounced (bad-mailbox): 550 5.1.1 <anna@example.net>: Recipient address rejected: User unknown', $reason);
+        self::assertSame('Teneo bounced (bad-mailbox): 550 5.1.1 anna@example.net: Recipient address rejected: User unknown', $reason);
 
         [$complaint] = EventParser::parse(Fixtures::batch([Fixtures::complaint()]));
         self::assertSame('Teneo complained (abuse)', EventMapper::reasonFor($complaint));

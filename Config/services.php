@@ -7,7 +7,7 @@ use MauticPlugin\TeneoMailerBundle\Command\WebhookSetupCommand;
 use MauticPlugin\TeneoMailerBundle\EventSubscriber\CallbackSubscriber;
 use MauticPlugin\TeneoMailerBundle\Form\Type\ConfigAuthType;
 use MauticPlugin\TeneoMailerBundle\Integration\Support\ConfigSupport;
-use MauticPlugin\TeneoMailerBundle\Integration\TeneoMailerIntegration;
+use MauticPlugin\TeneoMailerBundle\Integration\TeneoIntegration;
 use MauticPlugin\TeneoMailerBundle\Integration\TeneoSettings;
 use MauticPlugin\TeneoMailerBundle\Mailer\Factory\TeneoTransportFactory;
 use MauticPlugin\TeneoMailerBundle\Model\MauticFailureRecorder;
@@ -34,9 +34,13 @@ return function (ContainerConfigurator $configurator): void {
     $services->set(TeneoSettings::class);
     $services->set(CallbackSubscriber::class);
 
-    $services->set(TeneoMailerIntegration::class);
+    $services->set(TeneoIntegration::class);
     $services->set(ConfigSupport::class);
     $services->set(ConfigAuthType::class);
+
+    // Mautic finds an integration by the file name Integration/<Name>Integration.php and the service id mautic.integration.<name>
+    $services->alias('mautic.integration.teneo', TeneoIntegration::class);
+    $services->alias('mautic.integration.teneo.config', ConfigSupport::class);
 
     $services->set(ConsoleApiClient::class)->arg('$client', null);
     $services->set(WebhookSetupCommand::class);

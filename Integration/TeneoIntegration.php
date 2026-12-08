@@ -7,7 +7,7 @@ namespace MauticPlugin\TeneoMailerBundle\Integration;
 use Mautic\IntegrationsBundle\Integration\BasicIntegration;
 use Mautic\IntegrationsBundle\Integration\Interfaces\BasicInterface;
 
-class TeneoMailerIntegration extends BasicIntegration implements BasicInterface
+class TeneoIntegration extends BasicIntegration implements BasicInterface
 {
     public const NAME = 'Teneo';
 

@@ -47,7 +47,7 @@ class TeneoSettings
 
     public function saveWebhookSecret(string $secret): void
     {
-        $integration   = $this->integrationsHelper->getIntegration(TeneoMailerIntegration::NAME);
+        $integration   = $this->integrationsHelper->getIntegration(TeneoIntegration::NAME);
         $configuration = $integration->getIntegrationConfiguration();
         $keys          = $configuration->getApiKeys();
         $keys          = is_array($keys) ? $keys : [];
@@ -62,7 +62,7 @@ class TeneoSettings
     private function keys(): array
     {
         try {
-            $integration = $this->integrationsHelper->getIntegration(TeneoMailerIntegration::NAME);
+            $integration = $this->integrationsHelper->getIntegration(TeneoIntegration::NAME);
             $keys        = $integration->getIntegrationConfiguration()->getApiKeys();
         } catch (IntegrationNotFoundException) {
             return [];

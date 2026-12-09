@@ -100,6 +100,8 @@ class TeneoApiTransport extends AbstractHttpTransport
         $message = [
             'mailclass'           => $this->credentials->mailClass,
             'mime'                => $raw,
+            // mime mode refuses from_email; without return_path the mail leaves with Return-Path <>
+            'return_path'         => $sentMessage->getEnvelope()->getSender()->getAddress(),
             'envelope_recipients' => array_values(array_map(
                 static fn ($recipient): string => $recipient->getAddress(),
                 $sentMessage->getEnvelope()->getRecipients()

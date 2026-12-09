@@ -106,6 +106,30 @@ final class TeneoApiTransportTest extends TestCase
         self::assertSame(['other@example.net'], $this->requests[0]['body']['message']['envelope_recipients']);
     }
 
+    public function testReturnPathIsTheEnvelopeSender(): void
+    {
+        $t = $this->transport([self::ok()]);
+        $t->send($this->email());
+
+        self::assertSame('news@example.com', $this->requests[0]['body']['message']['return_path']);
+    }
+
+    public function testSenderHeaderWinsOverFromForReturnPath(): void
+    {
+        $t = $this->transport([self::ok()]);
+        $t->send($this->email()->sender('bounce@example.com'));
+
+        self::assertSame('bounce@example.com', $this->requests[0]['body']['message']['return_path']);
+    }
+
+    public function testAnExplicitEnvelopeSenderIsTheReturnPath(): void
+    {
+        $t = $this->transport([self::ok()]);
+        $t->send($this->email(), new Envelope(new Address('bounce@example.com'), [new Address('other@example.net')]));
+
+        self::assertSame('bounce@example.com', $this->requests[0]['body']['message']['return_path']);
+    }
+
     public function testMessageIdIsTheIdempotenceKey(): void
     {
         $m = $this->email();

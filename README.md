@@ -30,10 +30,10 @@ Create a relay account in the Teneo console (Relay accounts). You get a login `m
 |---|---|
 | Scheme | `teneo+smtp` |
 | Host | `default` |
-| User | the short name, for example `orders` (the full login works too) |
+| User | the short name, for example `orders` |
 | Password | the relay password |
 
-As a DSN string: `teneo+smtp://orders:PASSWORD@default`. With the full login the `@` must be written `%40`: `teneo+smtp://mailclass-orders%40tlsrelay.teneo.be:PASSWORD@default`. Option `mailclass=<name>` overrides the mail class if it cannot be read from the login. A host other than `default` and a port replace tlsrelay.teneo.be and 587.
+As a DSN string: `teneo+smtp://orders:PASSWORD@default`. Use the short name, not the full login: the full login contains an `@`, and the `%40` it needs in a DSN can be read by Mautic as a setting name in its configuration file, which stops Mautic from loading. Option `mailclass=<name>` overrides the mail class if it cannot be read from the login. A host other than `default` and a port replace tlsrelay.teneo.be and 587.
 
 The "From" domain must be an authenticated domain in your Teneo account, otherwise the mail is not DKIM signed.
 
@@ -43,7 +43,7 @@ Instead of SMTP you can send through the Teneo Submission API over HTTPS. Set th
 
 `teneo+api://orders:PASSWORD@default`
 
-The user, password, `%40` rule and `mailclass` option work as above. Both transports deliver the same message. The API can safely repeat a send: the plugin uses the Message-ID as `idempotence_key`, so Mautic retrying the same message within 4 hours never sends it twice, and a refusal comes back with a reason. SMTP has no such protection. Mime sends through the API carry `return_path`, so the bounce address is the one set on your message.
+The user, password and `mailclass` option work as above. Both transports deliver the same message. The API can safely repeat a send: the plugin uses the Message-ID as `idempotence_key`, so Mautic retrying the same message within 4 hours never sends it twice, and a refusal comes back with a reason. SMTP has no such protection. Mime sends through the API carry `return_path`, so the bounce address is the one set on your message.
 
 ## 2. Bounces and complaints
 
@@ -59,6 +59,8 @@ php bin/console mautic:teneo:webhook:setup --test
 ```
 
 (`--dry-run` shows what would happen, `--replace-secret` gets a new secret for an existing endpoint, `--account=<name>` limits it to one relay account.) This needs Teneo's webhook API; the plugin works fine without it.
+
+If Mautic runs behind a proxy, load balancer or tunnel, set `trusted_proxies` in Mautic's configuration. Mautic serves `/mailer/callback` over https only; without it Mautic does not see that the request came in over https and answers 404, and the Teneo test event fails.
 
 ### What happens to each event
 

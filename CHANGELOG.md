@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0 - 2026-12-09
+
+- Proven end to end on Mautic 7: a real Teneo bounce reaches Do Not Contact through the signed webhook.
+- README: use the short relay account name in the DSN; note on `trusted_proxies` when Mautic runs behind a proxy.
+
 ## 0.1.0 - 2026-12-09
 
 First public release.

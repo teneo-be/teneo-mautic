@@ -6,17 +6,19 @@ Works with Mautic 5, 6 and 7 (PHP 8.1 or newer, Symfony Mailer 5.4 to 7.4).
 
 ## What you get
 
-- A named transport: `teneo+api://` (Teneo Submission API over HTTPS, also written `teneo://`) and `teneo+smtp://` (SMTP on tlsrelay.teneo.be port 587 with STARTTLS).
+- A named transport: `teneo+smtp://` (recommended: SMTP on tlsrelay.teneo.be port 587 with STARTTLS) and, as an option, `teneo+api://` (Teneo Submission API over HTTPS, also written `teneo://`).
 - A webhook receiver on Mautic's own callback address (`/mailer/callback`) that checks Teneo's signature and writes Do Not Contact records.
 - A settings page (Settings > Plugins > Teneo) for the webhook secret, and an optional command that creates the webhook for you.
 
 ## Install
 
 ```
-composer require teneo/mautic-teneo-mailer
-php bin/console mautic:plugins:reload
+composer require teneo/teneo-mautic
 php bin/console cache:clear
+php bin/console mautic:plugins:reload
 ```
+
+Run these from the Mautic root.
 
 Without Composer: put the folder in `docroot/plugins/TeneoMailerBundle`, then run the last two commands. Open Settings > Plugins once so Mautic lists "Teneo".
 
@@ -26,16 +28,22 @@ Create a relay account in the Teneo console (Relay accounts). You get a login `m
 
 | Field | Value |
 |---|---|
-| Scheme | `teneo+api` (or `teneo+smtp`) |
+| Scheme | `teneo+smtp` |
 | Host | `default` |
 | User | the short name, for example `orders` (the full login works too) |
 | Password | the relay password |
 
-As a DSN string: `teneo+api://orders:PASSWORD@default`. With the full login the `@` must be written `%40`: `teneo+api://mailclass-orders%40tlsrelay.teneo.be:PASSWORD@default`. Option `mailclass=<name>` overrides the mail class if it cannot be read from the login.
+As a DSN string: `teneo+smtp://orders:PASSWORD@default`. With the full login the `@` must be written `%40`: `teneo+smtp://mailclass-orders%40tlsrelay.teneo.be:PASSWORD@default`. Option `mailclass=<name>` overrides the mail class if it cannot be read from the login. A host other than `default` and a port replace tlsrelay.teneo.be and 587.
 
 The "From" domain must be an authenticated domain in your Teneo account, otherwise the mail is not DKIM signed.
 
-API or SMTP? Both deliver the same message. The API (default) can safely repeat a send: the plugin uses the Message-ID as `idempotence_key`, so Mautic retrying the same message within 4 hours never sends it twice, and a refusal comes back with a reason. SMTP has no such protection.
+### Option: the API transport
+
+Instead of SMTP you can send through the Teneo Submission API over HTTPS. Set the scheme to `teneo+api` (`teneo` alone means the same):
+
+`teneo+api://orders:PASSWORD@default`
+
+The user, password, `%40` rule and `mailclass` option work as above. Both transports deliver the same message. The API can safely repeat a send: the plugin uses the Message-ID as `idempotence_key`, so Mautic retrying the same message within 4 hours never sends it twice, and a refusal comes back with a reason. SMTP has no such protection. Mime sends through the API carry `return_path`, so the bounce address is the one set on your message.
 
 ## 2. Bounces and complaints
 
@@ -94,7 +102,7 @@ The unit tests need no Mautic. The tests cover the payload sent to Teneo, retrie
 
 ## Other transports
 
-If Symfony later ships its own `teneo` bridge, only one of the two will answer the `teneo` scheme; use `teneo+api` or remove this plugin's factory then.
+If Symfony later ships its own `teneo` bridge, only one of the two will answer the `teneo` scheme; use `teneo+smtp` or `teneo+api`, or remove this plugin's factory then.
 
 ## License
 

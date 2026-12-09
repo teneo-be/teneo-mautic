@@ -1,10 +1,14 @@
 {
-    "name": "teneo/mautic-teneo-mailer",
+    "name": "teneo/teneo-mautic",
     "description": "Teneo (teneo.be, Belgian SMTP relay) as a named email transport for Mautic 5, 6 and 7, with bounce and complaint feedback into Do Not Contact.",
     "type": "mautic-plugin",
     "license": "GPL-3.0-or-later",
     "keywords": ["mautic", "plugin", "mailer", "transport", "teneo", "smtp", "email"],
     "homepage": "https://www.teneo.be",
+    "support": {
+        "source": "https://github.com/teneo-be/teneo-mautic",
+        "issues": "https://github.com/teneo-be/teneo-mautic/issues"
+    },
     "require": {
         "php": ">=8.1",
         "ext-json": "*",

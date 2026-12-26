@@ -27,6 +27,32 @@ final class EventParserTest extends TestCase
         self::assertSame(EventMapper::HARD_BOUNCE, EventMapper::actionFor($e));
     }
 
+    public function testExposesTheRelayAccountOfDeliveryEvents(): void
+    {
+        [$bounce, $soft, $expired] = EventParser::parse(Fixtures::batch([Fixtures::hardBounce(), Fixtures::softBounce(), Fixtures::hardBounceOf('other-app')]));
+
+        self::assertSame('acme-app', $bounce->relayAccount);
+        self::assertSame('acme-app', $soft->relayAccount);
+        self::assertSame('other-app', $expired->relayAccount);
+    }
+
+    public function testAComplaintHasNoRelayAccountAndTheEnvelopeAccountIsNotOne(): void
+    {
+        // the envelope says account ACME (the customer); it must not be taken for a relay account
+        [$complaint] = EventParser::parse(Fixtures::batch([Fixtures::complaint()]));
+
+        self::assertNull($complaint->relayAccount);
+    }
+
+    public function testAnEmptyRelayAccountIsNone(): void
+    {
+        $event = Fixtures::hardBounce();
+        $event['data']['message']['relay_account'] = '  ';
+        [$e] = EventParser::parse(Fixtures::batch([$event]));
+
+        self::assertNull($e->relayAccount);
+    }
+
     public function testSuppressFalseAndExpiredAreSoft(): void
     {
         [$soft, $expired] = EventParser::parse(Fixtures::batch([Fixtures::softBounce(), Fixtures::expired()]));

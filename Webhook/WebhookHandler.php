@@ -14,7 +14,13 @@ use Psr\Log\NullLogger;
  *   200  processed (also when nothing was to do, or an event could not be linked: a retry would not help)
  *   400  not a Teneo batch (retrying the same body will not help, but a signed request is rare to be wrong)
  *   401  signature missing, wrong or too old (a retry carries a new timestamp, so a clock problem heals itself)
- *   503  no webhook secret configured yet, or Mautic failed while saving (a retry is wanted)
+ *   503  no webhook secret configured yet, the relay account of this Mautic is unknown, or Mautic failed while saving
+ *        (a retry is wanted)
+ *
+ * Account scope: a delivery event (bounce, expiry) is acted on only when its relay account is the one this Mautic sends
+ * through. An event of another relay account is acknowledged and left alone. A complaint has no relay account (Teneo
+ * sends it to every endpoint that asked for complaints); it is applied only when its hash belongs to a message this
+ * Mautic sent, which the recorder checks.
  */
 final class WebhookHandler
 {
@@ -26,9 +32,10 @@ final class WebhookHandler
 
     /**
      * @param string[]              $secrets the whsec_ secrets from the settings
-     * @param array<string, string> $headers lower-case header name => first value
+     * @param array<string, string> $headers      lower-case header name => first value
+     * @param string|null           $relayAccount the relay account this Mautic sends through, null when it is not known
      */
-    public function handle(string $rawBody, array $headers, array $secrets, int $now): HandlerResponse
+    public function handle(string $rawBody, array $headers, array $secrets, int $now, ?string $relayAccount = null): HandlerResponse
     {
         $verdict = SignatureVerifier::verify(
             $rawBody,
@@ -62,6 +69,7 @@ final class WebhookHandler
         $unlinked = 0;
         $ignored  = 0;
         $failed   = 0;
+        $otherAccount = 0;
 
         foreach ($events as $event) {
             $action = EventMapper::actionFor($event);
@@ -70,6 +78,19 @@ final class WebhookHandler
                 continue;
             }
             $reason = EventMapper::reasonFor($event);
+
+            if (EventMapper::COMPLAINT !== $action) {
+                if (null === $relayAccount) {
+                    ++$failed;
+                    $this->logger->error('Teneo webhook: event '.$event->id.' not processed, the relay account of this Mautic is unknown. Set it under Settings > Plugins > Teneo or use a Teneo mailer DSN.');
+                    continue;
+                }
+                if (null === $event->relayAccount || 0 !== strcasecmp($event->relayAccount, $relayAccount)) {
+                    ++$otherAccount;
+                    $this->logger->info(sprintf('Teneo webhook: %s event %s skipped, it belongs to relay account "%s", this Mautic sends through "%s".', $event->type, $event->id, $event->relayAccount ?? 'none', $relayAccount));
+                    continue;
+                }
+            }
 
             try {
                 $found = match ($action) {
@@ -102,7 +123,7 @@ final class WebhookHandler
             return self::error(503, 'Could not record every event, please retry.');
         }
 
-        return new HandlerResponse(200, json_encode(['ok' => true, 'events' => count($events), 'linked' => $linked, 'unlinked' => $unlinked, 'ignored' => $ignored], JSON_THROW_ON_ERROR));
+        return new HandlerResponse(200, json_encode(['ok' => true, 'events' => count($events), 'linked' => $linked, 'unlinked' => $unlinked, 'ignored' => $ignored, 'other_account' => $otherAccount], JSON_THROW_ON_ERROR));
     }
 
     private static function error(int $status, string $message): HandlerResponse

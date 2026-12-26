@@ -17,6 +17,8 @@ final class TeneoEvent
         public readonly ?string $category,
         public readonly ?string $smtpResponse,
         public readonly ?string $feedbackType,
+        /** Name of the relay account that sent the message. Null when the event has none (a complaint never has). */
+        public readonly ?string $relayAccount = null,
     ) {
     }
 }

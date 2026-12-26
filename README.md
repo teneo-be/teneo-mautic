@@ -37,6 +37,8 @@ As a DSN string: `teneo+smtp://orders:PASSWORD@default`. Use the short name, not
 
 The "From" domain must be an authenticated domain in your Teneo account, otherwise the mail is not DKIM signed.
 
+SMTP is only used over an encrypted connection. The plugin never sends the relay login or password before STARTTLS has succeeded, on every Mautic version (Symfony 5.4, 6.4 and 7.x). If encryption cannot be set up (for example port 587 is intercepted or STARTTLS is stripped), the send fails with an error that says so, and nothing is sent. Then check the outgoing connection to tlsrelay.teneo.be port 587, or use the API transport below, which always runs over HTTPS.
+
 ### Option: the API transport
 
 Instead of SMTP you can send through the Teneo Submission API over HTTPS. Set the scheme to `teneo+api` (`teneo` alone means the same):
@@ -49,8 +51,8 @@ The user, password and `mailclass` option work as above. Both transports deliver
 
 Teneo reports what happened to each message by webhook. Setup, once:
 
-1. In the Teneo console open Configure > Webhooks, add an endpoint with the address shown on Settings > Plugins > Teneo (your site URL + `/mailer/callback`, https). Events: bounced, expired, complained.
-2. Copy the secret (starts with `whsec_`) into Settings > Plugins > Teneo > Webhook secret.
+1. In the Teneo console open Configure > Webhooks, add an endpoint with the address shown on Settings > Plugins > Teneo (your site URL + `/mailer/callback`, https). Events: bounced, expired, complained. Limit the endpoint to the relay account this Mautic sends through (see below).
+2. Copy the secret (starts with `whsec_`) into Settings > Plugins > Teneo > Webhook secret. The field takes more than one secret, separated by spaces; add the new one next to the others.
 
 Or let the plugin do step 1 and 2: save a Teneo API key with the `webhooks` permission in the same settings and run
 
@@ -58,7 +60,17 @@ Or let the plugin do step 1 and 2: save a Teneo API key with the `webhooks` perm
 php bin/console mautic:teneo:webhook:setup --test
 ```
 
-(`--dry-run` shows what would happen, `--replace-secret` gets a new secret for an existing endpoint, `--account=<name>` limits it to one relay account.) This needs Teneo's webhook API; the plugin works fine without it.
+(`--dry-run` shows what would happen, `--replace-secret` gets a new secret for an existing endpoint.) This needs Teneo's webhook API; the plugin works fine without it.
+
+The command limits the endpoint to the relay account this Mautic sends through, never to all accounts. If an endpoint for the same address exists already, the command checks its accounts and corrects them when they are not exactly that one account. It adds the new secret to the saved secrets and leaves the others in place, also with `--replace-secret` (the old secret of that endpoint keeps signing for 24 hours; remove it from the settings after that).
+
+### Which relay account is this Mautic?
+
+Teneo sends a bounce for every relay account of your customer account to every endpoint that asked for it. Mautic must only act on bounces of the account it sends through, otherwise another application on the same Teneo account could suppress your contacts. So the plugin knows its own relay account and ignores (answers 200, changes nothing, logs at info level) every bounce and expiry of another account.
+
+The account is read from the mailer DSN: for `teneo+smtp` the login (`orders`, or `mailclass-orders@tlsrelay.teneo.be`), for `teneo+api` the mail class (the `mailclass` option if you set one, else the login). If your login is not in the `mailclass-<name>` form, fill in Settings > Plugins > Teneo > Relay account; what is filled in there wins over the DSN. When no account can be found, bounces get a 503 (Teneo retries) and the command refuses to create an endpoint.
+
+Complaints are different: a complaint carries no relay account and no address, and Teneo sends it to every endpoint that asked for complaints, whatever its accounts. The plugin applies a complaint only when it can be tied to a message this Mautic sent, through the Mautic hash in `X-Metadata` or in the `Message-ID` (see below). A hash that Mautic does not know changes nothing. An address is never used for a complaint.
 
 If Mautic runs behind a proxy, load balancer or tunnel, set `trusted_proxies` in Mautic's configuration. Mautic serves `/mailer/callback` over https only; without it Mautic does not see that the request came in over https and answers 404, and the Teneo test event fails.
 
@@ -72,7 +84,7 @@ If Mautic runs behind a proxy, load balancer or tunnel, set `trusted_proxies` in
 | `message.complained` | Do Not Contact, reason Unsubscribed |
 | delivered, opened, clicked, dropped, test | nothing (Mautic tracks opens and clicks itself) |
 
-Teneo sends each event at least once. Repeating one is harmless: the soft bounce count remembers event ids, Do Not Contact is idempotent.
+Teneo sends each event at least once, with the same event id on every retry. Repeating one is harmless for all three kinds: the plugin writes the event id on the bounce entry of the email stat and does not record an id it has seen. Do Not Contact is idempotent as well.
 
 ### How an event finds its contact
 
@@ -82,7 +94,7 @@ A Teneo complaint has no recipient address, and Teneo hands back only two messag
 - `Message-ID: <mtc-<hashId>@your-from-domain>`: a second copy, because Teneo also returns the Message-ID in every event;
 - `X-Tag: mautic,mautic-email-<id>`.
 
-With the hashId Mautic finds the exact contact and email. Bounces also carry the recipient address and fall back to it. Headers you set yourself are never overwritten.
+With the hashId Mautic finds the exact contact and email. A hard bounce of this Mautic's own relay account that has no usable hash falls back to the recipient address. Complaints never do. Headers you set yourself are never overwritten.
 
 Known limit: a complaint can only be linked when the mailbox provider's feedback report contains the original message headers (Microsoft and Yahoo do). A report without them cannot be linked by anyone; the plugin logs it, answers 200 and changes nothing.
 
@@ -91,6 +103,8 @@ Known limit: a complaint can only be linked when the mailbox provider's feedback
 - Signature: Standard Webhooks (`webhook-id`, `webhook-timestamp`, `webhook-signature`), HMAC-SHA256 over `id.timestamp.body`, constant-time comparison, 5 minute tolerance, and the two signatures Teneo sends for 24 hours after a secret replace are both understood.
 - Unsigned or wrongly signed requests get 401 and change nothing. No secret saved yet gives 503 (Teneo retries).
 - The webhook answers only when the configured mailer DSN is a Teneo one.
+- Bounces and expiries of another relay account are acknowledged and ignored (see above).
+- The relay login is never sent over an unencrypted connection (see Send).
 - The secret and the API key are stored by Mautic's encrypted integration settings. The API key is only ever sent over https.
 
 ## Development
@@ -100,7 +114,9 @@ composer install
 vendor/bin/phpunit
 ```
 
-The unit tests need no Mautic. The tests cover the payload sent to Teneo, retries, the DSN factory, message annotation, signature checks (valid, two signatures, wrong, stale, malformed), event mapping and the handler's answers.
+The unit tests need no Mautic. The tests cover the payload sent to Teneo, retries, the DSN factory, message annotation, signature checks (valid, two signatures, wrong, stale, malformed), event mapping, the handler's answers including the relay account check, and the SMTP encryption check against a throw-away SMTP server on 127.0.0.1.
+
+The Mautic integration tests (`Tests/Integration`) run inside a Mautic installation with its test database: the real handler, recorder, Do Not Contact and settings, signed batches from another account, retried batches, secrets, and the setup command against a mocked console API. See `Tests/Integration/README.txt`. They do not run in the plain checkout.
 
 ## Other transports
 

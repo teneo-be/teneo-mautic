@@ -7,6 +7,7 @@ namespace MauticPlugin\TeneoMailerBundle\EventSubscriber;
 use Mautic\CoreBundle\Helper\CoreParametersHelper;
 use Mautic\EmailBundle\EmailEvents;
 use Mautic\EmailBundle\Event\TransportWebhookEvent;
+use MauticPlugin\TeneoMailerBundle\Integration\RelayAccountResolver;
 use MauticPlugin\TeneoMailerBundle\Integration\TeneoSettings;
 use MauticPlugin\TeneoMailerBundle\Mailer\Factory\TeneoTransportFactory;
 use MauticPlugin\TeneoMailerBundle\Webhook\WebhookHandler;
@@ -24,6 +25,7 @@ final class CallbackSubscriber implements EventSubscriberInterface
         private readonly WebhookHandler $handler,
         private readonly TeneoSettings $settings,
         private readonly CoreParametersHelper $coreParametersHelper,
+        private readonly RelayAccountResolver $relayAccount,
     ) {
     }
 
@@ -51,7 +53,7 @@ final class CallbackSubscriber implements EventSubscriberInterface
             $headers[$name] = (string) $request->headers->get($name, '');
         }
 
-        $result = $this->handler->handle($request->getContent(), $headers, $this->settings->webhookSecrets(), time());
+        $result = $this->handler->handle($request->getContent(), $headers, $this->settings->webhookSecrets(), time(), $this->relayAccount->resolve());
 
         $response = new Response($result->body, $result->status, ['Content-Type' => 'application/json']);
         $event->setResponse($response);

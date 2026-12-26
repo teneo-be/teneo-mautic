@@ -58,7 +58,7 @@ final class WebhookHandlerTest extends TestCase
     /**
      * @param string[] $secrets
      */
-    private function handle(string $body, ?string $signature = null, array $secrets = [Fixtures::SECRET], int $ts = self::NOW)
+    private function handle(string $body, ?string $signature = null, array $secrets = [Fixtures::SECRET], int $ts = self::NOW, ?string $account = Fixtures::ACCOUNT)
     {
         $headers = [
             'webhook-id'        => 'bat_01JDK8Z7Q4M9A1B2C3D4E5F6G7',
@@ -66,7 +66,7 @@ final class WebhookHandlerTest extends TestCase
             'webhook-signature' => $signature ?? SignatureVerifier::sign(Fixtures::SECRET, 'bat_01JDK8Z7Q4M9A1B2C3D4E5F6G7', $ts, $body),
         ];
 
-        return (new WebhookHandler($this->recorder()))->handle($body, $headers, $secrets, self::NOW);
+        return (new WebhookHandler($this->recorder()))->handle($body, $headers, $secrets, self::NOW, $account);
     }
 
     public function testRoutesEachEventTypeToTheRightAction(): void
@@ -77,7 +77,7 @@ final class WebhookHandlerTest extends TestCase
         self::assertSame(200, $result->status);
         self::assertSame(['hard', 'soft', 'soft', 'complaint'], array_column($this->calls, 0));
         self::assertSame(['e1', 'e2', 'e3', 'e4'], array_column($this->calls, 3));
-        self::assertSame(['ok' => true, 'events' => 5, 'linked' => 4, 'unlinked' => 0, 'ignored' => 1], json_decode($result->body, true));
+        self::assertSame(['ok' => true, 'events' => 5, 'linked' => 4, 'unlinked' => 0, 'ignored' => 1, 'other_account' => 0], json_decode($result->body, true));
     }
 
     public function testPassesTheHintToMautic(): void
@@ -130,6 +130,86 @@ final class WebhookHandlerTest extends TestCase
 
         self::assertSame(200, $result->status);
         self::assertSame([], $this->calls);
+    }
+
+    public function testAnEventOfAnotherRelayAccountChangesNothing(): void
+    {
+        $body   = Fixtures::batch([Fixtures::hardBounceOf('other-app', 'e1'), Fixtures::softBounce('e2'), Fixtures::hardBounceOf('third-app', 'e3')]);
+        $result = $this->handle($body);
+
+        // e2 is of acme-app and is acted on; e1 and e3 are acknowledged and left alone
+        self::assertSame(200, $result->status);
+        self::assertSame(['e2'], array_column($this->calls, 3));
+        self::assertSame(2, json_decode($result->body, true)['other_account']);
+        self::assertSame(1, json_decode($result->body, true)['linked']);
+    }
+
+    public function testAnotherAccountIsLoggedAndNeverReachesTheRecorder(): void
+    {
+        $logger = new class extends \Psr\Log\AbstractLogger {
+            /** @var string[] */
+            public array $lines = [];
+
+            public function log($level, string|\Stringable $message, array $context = []): void
+            {
+                $this->lines[] = $level.': '.$message;
+            }
+        };
+        $body    = Fixtures::batch([Fixtures::hardBounceOf('other-app', 'e1'), Fixtures::expired('e2')]);
+        $headers = ['webhook-id' => 'bat_1', 'webhook-timestamp' => (string) self::NOW, 'webhook-signature' => SignatureVerifier::sign(Fixtures::SECRET, 'bat_1', self::NOW, $body)];
+
+        (new WebhookHandler($this->recorder(), $logger))->handle($body, $headers, [Fixtures::SECRET], self::NOW, 'ORDERS');
+
+        // both events carry another account than ORDERS
+        self::assertSame([], $this->calls);
+        self::assertCount(2, $logger->lines);
+        self::assertStringStartsWith('info: ', $logger->lines[0]);
+        self::assertStringContainsString('other-app', $logger->lines[0]);
+    }
+
+    public function testAccountNamesCompareWithoutCase(): void
+    {
+        $this->handle(Fixtures::batch([Fixtures::hardBounceOf('Acme-App', 'e1')]));
+
+        self::assertSame(['e1'], array_column($this->calls, 3));
+    }
+
+    public function testADeliveryEventWithoutAnAccountIsNotActedOn(): void
+    {
+        $event = Fixtures::hardBounce('e1');
+        unset($event['data']['message']['relay_account'], $event['data']['message']['mail_class']);
+        $result = $this->handle(Fixtures::batch([$event]));
+
+        self::assertSame(200, $result->status);
+        self::assertSame([], $this->calls);
+        self::assertSame(1, json_decode($result->body, true)['other_account']);
+    }
+
+    public function testAComplaintHasNoAccountAndIsPassedOnForTheHashCheck(): void
+    {
+        // whatever account this Mautic has, the complaint goes to the recorder, which links it by hash only
+        foreach (['acme-app', 'something-else'] as $account) {
+            $this->calls = [];
+            $result      = $this->handle(Fixtures::batch([Fixtures::complaint('e1')]), null, [Fixtures::SECRET], self::NOW, $account);
+
+            self::assertSame(200, $result->status);
+            self::assertSame(['complaint'], array_column($this->calls, 0));
+        }
+    }
+
+    public function testWithoutAKnownAccountDeliveryEventsAreRetriedLater(): void
+    {
+        $result = $this->handle(Fixtures::batch([Fixtures::hardBounce('e1')]), null, [Fixtures::SECRET], self::NOW, null);
+
+        self::assertSame(503, $result->status);
+        self::assertSame([], $this->calls);
+    }
+
+    public function testATestEventNeedsNoAccount(): void
+    {
+        $body = Fixtures::batch([['id' => 'evt_t', 'type' => 'webhook.test', 'timestamp' => '2026-12-02T16:19:41Z', 'data' => ['endpoint_id' => 'we_1']]]);
+
+        self::assertSame(200, $this->handle($body, null, [Fixtures::SECRET], self::NOW, null)->status);
     }
 
     public function testWhenMauticCannotSaveTeneoIsToldToRetry(): void

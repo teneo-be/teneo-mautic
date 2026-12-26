@@ -6,6 +6,9 @@ namespace MauticPlugin\TeneoMailerBundle\Webhook;
 
 /**
  * Reads the envelope {id, version, account, sent_at, events[]} of a Teneo webhook.
+ *
+ * The relay account of an event is data.message.relay_account. The envelope field "account" names the Teneo customer,
+ * not a relay account, and is not used. A complaint carries no relay account.
  */
 final class EventParser
 {
@@ -57,6 +60,7 @@ final class EventParser
                 is_string($bounce['category'] ?? null) ? $bounce['category'] : null,
                 is_string($delivery['smtp_response'] ?? null) ? $delivery['smtp_response'] : null,
                 is_string($complaint['feedback_type'] ?? null) ? $complaint['feedback_type'] : null,
+                is_string($message['relay_account'] ?? null) && '' !== trim($message['relay_account']) ? trim($message['relay_account']) : null,
             );
         }
 

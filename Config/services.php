@@ -7,6 +7,7 @@ use MauticPlugin\TeneoMailerBundle\Command\WebhookSetupCommand;
 use MauticPlugin\TeneoMailerBundle\EventSubscriber\CallbackSubscriber;
 use MauticPlugin\TeneoMailerBundle\Form\Type\ConfigAuthType;
 use MauticPlugin\TeneoMailerBundle\Integration\Support\ConfigSupport;
+use MauticPlugin\TeneoMailerBundle\Integration\RelayAccountResolver;
 use MauticPlugin\TeneoMailerBundle\Integration\TeneoIntegration;
 use MauticPlugin\TeneoMailerBundle\Integration\TeneoSettings;
 use MauticPlugin\TeneoMailerBundle\Mailer\Factory\TeneoTransportFactory;
@@ -32,6 +33,7 @@ return function (ContainerConfigurator $configurator): void {
         ->arg('$recorder', service(MauticFailureRecorder::class))
         ->arg('$logger', service('monolog.logger.mautic'));
     $services->set(TeneoSettings::class);
+    $services->set(RelayAccountResolver::class);
     $services->set(CallbackSubscriber::class);
 
     $services->set(TeneoIntegration::class);

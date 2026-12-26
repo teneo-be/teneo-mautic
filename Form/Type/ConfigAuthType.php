@@ -20,6 +20,7 @@ final class ConfigAuthType extends AbstractType
     public const FIELD_WEBHOOK_SECRET = 'webhook_secret';
     public const FIELD_API_KEY        = 'api_key';
     public const FIELD_CONSOLE_URL    = 'console_url';
+    public const FIELD_RELAY_ACCOUNT  = 'relay_account';
 
     /**
      * @param array<string, mixed> $options
@@ -57,6 +58,17 @@ final class ConfigAuthType extends AbstractType
                 'class'       => 'form-control',
                 'placeholder' => 'https://console.teneo.be',
                 'tooltip'     => 'mautic.teneo.config.console_url.tooltip',
+            ],
+            'required' => false,
+        ]);
+
+        $builder->add(self::FIELD_RELAY_ACCOUNT, TextType::class, [
+            'label'      => 'mautic.teneo.config.relay_account',
+            'label_attr' => ['class' => 'control-label'],
+            'attr'       => [
+                'class'       => 'form-control',
+                'placeholder' => 'orders',
+                'tooltip'     => 'mautic.teneo.config.relay_account.tooltip',
             ],
             'required' => false,
         ]);

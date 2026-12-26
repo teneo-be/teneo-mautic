@@ -39,6 +39,18 @@ final class ConsoleApiClientTest extends TestCase
         self::assertSame(['url' => 'https://m.example/mailer/callback', 'events' => ['message.bounced'], 'description' => 'Mautic', 'accounts' => ['orders']], json_decode($r['options']['body'], true));
     }
 
+    public function testUpdateAccountsPatchesOnlyTheAccounts(): void
+    {
+        $c = $this->client(new MockResponse(json_encode(['id' => 'we_1', 'accounts' => ['orders']])));
+        $out = $c->updateAccounts('https://console.teneo.be', 'k', 'we_1', ['orders']);
+
+        self::assertSame(['orders'], $out['accounts']);
+        $r = $this->requests[0];
+        self::assertSame('PATCH', $r['method']);
+        self::assertSame('https://console.teneo.be/api/v4/webhooks/we_1', $r['url']);
+        self::assertSame(['accounts' => ['orders']], json_decode($r['options']['body'], true));
+    }
+
     public function testAccountsAreLeftOutWhenNull(): void
     {
         $c = $this->client(new MockResponse('{"id":"we_1","secret":"whsec_abc"}', ['http_code' => 201]));

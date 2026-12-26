@@ -51,6 +51,18 @@ class ConsoleApiClient
     }
 
     /**
+     * Changes the relay accounts of an endpoint. Only the accounts are sent, nothing else is touched.
+     *
+     * @param string[]|null $accounts relay account names, null = all
+     *
+     * @return array<string, mixed> the endpoint as it is now
+     */
+    public function updateAccounts(string $baseUrl, string $apiKey, string $id, ?array $accounts): array
+    {
+        return $this->call('PATCH', $baseUrl, $apiKey, '/api/v4/webhooks/'.rawurlencode($id), ['accounts' => null === $accounts ? null : array_values($accounts)]);
+    }
+
+    /**
      * @return array<string, mixed> the endpoint, with the new "secret"; the old one keeps signing next to it for 24 hours
      */
     public function replaceSecret(string $baseUrl, string $apiKey, string $id): array

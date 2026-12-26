@@ -16,17 +16,24 @@ use MauticPlugin\TeneoMailerBundle\Webhook\LinkHint;
 /**
  * Turns a Teneo event into Mautic Do Not Contact records and e-mail stat updates.
  *
+ * The caller (WebhookHandler) has already checked that a bounce belongs to this Mautic's relay account.
+ *
  * Contact lookup, in this order:
  *   1. the hashId from X-Metadata or the Message-ID: the e-mail stat gives the exact contact and e-mail. For a bounce
- *      the stat must belong to the address that bounced (a contact may have changed address since); a complaint
- *      carries no address, so the hashId alone decides.
- *   2. the recipient address (bounces only): every contact with that address.
+ *      the stat must belong to the address that bounced (a contact may have changed address since). The hashId is
+ *      the id Mautic made for one of its own sends, so a hash Mautic does not know changes nothing.
+ *   2. the recipient address (hard bounces only, account already verified): every contact with that address.
+ *   A complaint is only ever linked through the hashId. It has no address, and an address is never used for it.
  *
  * Rules:
  *   hard bounce  Do Not Contact "bounced" on the e-mail's channel, stat marked failed.
  *   soft bounce  entry on the stat (and the retry count); after 5 the stat is marked failed, as Mautic's own bounce
  *                processing does. No Do Not Contact.
  *   complaint    Do Not Contact "unsubscribed" on the e-mail's channel.
+ *
+ * Events come at least once. Every event id that is applied through a stat is written on the stat's bounce entry
+ * (open_details.bounces[].event); an id found there is not applied again, for all three kinds. The address path
+ * (no stat) needs no marker: Mautic's Do Not Contact for the same reason is idempotent.
  */
 final class MauticFailureRecorder implements FailureRecorderInterface
 {
@@ -42,10 +49,8 @@ final class MauticFailureRecorder implements FailureRecorderInterface
 
     public function hardBounce(LinkHint $hint, string $reason, string $eventId): bool
     {
-        if (null !== $hint->hashId && null !== $this->statFor($hint, true)) {
-            $this->transportCallback->addFailureByHashId($hint->hashId, $reason, DoNotContact::BOUNCED);
-
-            return true;
+        if (null !== $hint->hashId && null !== ($stat = $this->statFor($hint, true))) {
+            return $this->applyByHash($stat, $hint->hashId, $reason, DoNotContact::BOUNCED, $eventId);
         }
 
         if (null !== $hint->address && [] !== $this->contactFinder->findByAddress($hint->address)->getContacts()) {
@@ -70,10 +75,8 @@ final class MauticFailureRecorder implements FailureRecorderInterface
         }
         $bounces = is_array($details['bounces'] ?? null) ? $details['bounces'] : [];
 
-        foreach ($bounces as $bounce) {
-            if (is_array($bounce) && ($bounce['event'] ?? null) === $eventId) {
-                return true; // this event was recorded before (Teneo sends at least once)
-            }
+        if (self::hasEvent($stat, $eventId)) {
+            return true; // this event was recorded before (Teneo sends at least once)
         }
 
         $bounces[]          = ['datetime' => (new DateTimeHelper())->toUtcString(), 'reason' => $reason, 'type' => 'soft', 'event' => $eventId];
@@ -93,17 +96,52 @@ final class MauticFailureRecorder implements FailureRecorderInterface
 
     public function complaint(LinkHint $hint, string $reason, string $eventId): bool
     {
-        if (null !== $hint->hashId && null !== $this->statFor($hint, false)) {
-            $this->transportCallback->addFailureByHashId($hint->hashId, $reason, DoNotContact::UNSUBSCRIBED);
+        // A complaint carries no relay account, and Teneo sends it to every endpoint that asked for complaints. It is
+        // applied only when its hash is one of this Mautic's own sends. Never by address.
+        if (null !== $hint->hashId && null !== ($stat = $this->statFor($hint, false))) {
+            return $this->applyByHash($stat, $hint->hashId, $reason, DoNotContact::UNSUBSCRIBED, $eventId);
+        }
 
+        return false;
+    }
+
+    private function applyByHash(Stat $stat, string $hashId, string $reason, int $dncReason, string $eventId): bool
+    {
+        if (self::hasEvent($stat, $eventId)) {
             return true;
         }
 
-        // A complaint without a usable hash has no address either, so there is nothing to look up.
-        if (null !== $hint->address && [] !== $this->contactFinder->findByAddress($hint->address)->getContacts()) {
-            $this->transportCallback->addFailureByAddress($hint->address, $reason, DoNotContact::UNSUBSCRIBED, $hint->emailId);
+        $before = self::bounceCount($stat);
+        $this->transportCallback->addFailureByHashId($hashId, $reason, $dncReason);
 
-            return true;
+        // Mautic appended a bounce entry to this stat that has no event id. Write the id on it, so a retry stops above.
+        $details = $stat->getOpenDetails();
+        if (is_array($details) && is_array($details['bounces'] ?? null) && self::bounceCount($stat) > $before) {
+            $last = array_key_last($details['bounces']);
+            if (is_array($details['bounces'][$last])) {
+                $details['bounces'][$last]['event'] = $eventId;
+                $stat->setOpenDetails($details);
+                $this->emailStatModel->saveEntity($stat);
+            }
+        }
+
+        return true;
+    }
+
+    private static function bounceCount(Stat $stat): int
+    {
+        $details = $stat->getOpenDetails();
+
+        return is_array($details) && is_array($details['bounces'] ?? null) ? count($details['bounces']) : 0;
+    }
+
+    private static function hasEvent(Stat $stat, string $eventId): bool
+    {
+        $details = $stat->getOpenDetails();
+        foreach (is_array($details) && is_array($details['bounces'] ?? null) ? $details['bounces'] : [] as $bounce) {
+            if (is_array($bounce) && ($bounce['event'] ?? null) === $eventId) {
+                return true;
+            }
         }
 
         return false;

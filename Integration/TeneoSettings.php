@@ -26,9 +26,7 @@ class TeneoSettings
      */
     public function webhookSecrets(): array
     {
-        $raw = (string) ($this->keys()[ConfigAuthType::FIELD_WEBHOOK_SECRET] ?? '');
-
-        return array_values(array_filter(preg_split('/[\s,]+/', trim($raw)) ?: [], static fn (string $s): bool => '' !== $s));
+        return self::splitSecrets((string) ($this->keys()[ConfigAuthType::FIELD_WEBHOOK_SECRET] ?? ''));
     }
 
     public function apiKey(): ?string
@@ -45,15 +43,48 @@ class TeneoSettings
         return '' === $url ? self::DEFAULT_CONSOLE_URL : $url;
     }
 
-    public function saveWebhookSecret(string $secret): void
+    /**
+     * The relay account name typed in the settings. It wins over the account read from the mailer DSN. Null when empty.
+     */
+    public function relayAccount(): ?string
     {
+        $name = trim((string) ($this->keys()[ConfigAuthType::FIELD_RELAY_ACCOUNT] ?? ''));
+
+        return '' === $name ? null : $name;
+    }
+
+    /**
+     * Adds a secret to the saved ones. The secrets of other endpoints stay, and a secret that is saved already is not
+     * added twice. Written with single spaces, because the settings field is a one line input.
+     */
+    public function addWebhookSecret(string $secret): void
+    {
+        $secret = trim($secret);
+        if ('' === $secret) {
+            return;
+        }
+
         $integration   = $this->integrationsHelper->getIntegration(TeneoIntegration::NAME);
         $configuration = $integration->getIntegrationConfiguration();
         $keys          = $configuration->getApiKeys();
         $keys          = is_array($keys) ? $keys : [];
-        $keys[ConfigAuthType::FIELD_WEBHOOK_SECRET] = $secret;
+
+        $secrets = self::splitSecrets((string) ($keys[ConfigAuthType::FIELD_WEBHOOK_SECRET] ?? ''));
+        if (!in_array($secret, $secrets, true)) {
+            $secrets[] = $secret;
+        }
+
+        $keys[ConfigAuthType::FIELD_WEBHOOK_SECRET] = implode(' ', $secrets);
         $configuration->setApiKeys($keys);
         $this->integrationsHelper->saveIntegrationConfiguration($configuration);
+    }
+
+    /**
+     * @return string[]
+     */
+    public static function splitSecrets(string $raw): array
+    {
+        return array_values(array_filter(preg_split('/[\s,]+/', trim($raw)) ?: [], static fn (string $s): bool => '' !== $s));
     }
 
     /**

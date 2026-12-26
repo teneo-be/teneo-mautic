@@ -12,6 +12,7 @@ final class Fixtures
     public const SECRET = 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw9XUb7x1c5mU=';
     public const OLD_SECRET = 'whsec_dGhpcyBpcyBhbiBvbGQgc2VjcmV0IGZvciB0ZXN0cw==';
     public const HASH = '6753a1b2c3d4e50123456789';
+    public const ACCOUNT = 'acme-app';
 
     /**
      * @param array<int, array<string, mixed>> $events
@@ -32,13 +33,16 @@ final class Fixtures
      *
      * @return array<string, mixed>
      */
-    public static function event(string $type, string $id, ?string $to, string|null $metadata, ?string $messageId = '<x@example.com>', array $extra = []): array
+    public static function event(string $type, string $id, ?string $to, string|null $metadata, ?string $messageId = '<x@example.com>', array $extra = [], ?string $relayAccount = self::ACCOUNT): array
     {
         $headers = ['X-Tag' => 'mautic'];
         if (null !== $metadata) {
             $headers['X-Metadata'] = $metadata;
         }
-        $message = ['message_id' => $messageId, 'relay_account' => 'acme-app', 'mail_class' => 'acme-app', 'headers' => $headers];
+        $message = ['message_id' => $messageId, 'headers' => $headers];
+        if (null !== $relayAccount) {
+            $message = ['message_id' => $messageId, 'relay_account' => $relayAccount, 'mail_class' => $relayAccount, 'headers' => $headers];
+        }
         if (null !== $to) {
             $message['from'] = 'news@example.com';
             $message['to']   = $to;
@@ -60,6 +64,15 @@ final class Fixtures
         ]);
     }
 
+    public static function hardBounceOf(string $account, string $id = 'evt_x1'): array
+    {
+        $event = self::hardBounce($id);
+        $event['data']['message']['relay_account'] = $account;
+        $event['data']['message']['mail_class']    = $account;
+
+        return $event;
+    }
+
     public static function softBounce(string $id = 'evt_02'): array
     {
         return self::event('message.bounced', $id, 'anna@example.net', '{"mh":"'.self::HASH.'"}', '<mtc-'.self::HASH.'@example.com>', [
@@ -78,9 +91,10 @@ final class Fixtures
 
     public static function complaint(string $id = 'evt_04', ?string $metadata = '{"mh":"'.self::HASH.'","me":12}', ?string $messageId = '<mtc-'.self::HASH.'@example.com>'): array
     {
+        // a complaint carries no relay account and no recipient address
         return self::event('message.complained', $id, null, $metadata, $messageId, [
             'complaint' => ['source' => 'Hotmail FBL', 'feedback_type' => 'abuse', 'reported_at' => '2026-12-02T16:19:41Z', 'recipient_domain' => 'example.net'],
-        ]);
+        ], null);
     }
 
     public static function delivered(string $id = 'evt_05'): array
